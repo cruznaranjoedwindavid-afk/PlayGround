@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neon Clash — Street Duel</title>
+  <style>
+    :root { --pink:#ff3b81; --cyan:#31d7ff; --gold:#ffc857; --ink:#070914; }
+    * { box-sizing:border-box; }
+    body { margin:0; overflow:hidden; background:#050713; color:white; font-family:Impact,'Arial Black',sans-serif; }
+    canvas { display:block; width:100vw; height:100vh; }
+    #hud { position:fixed; inset:0; pointer-events:none; }
+    .title { position:absolute; top:24px; left:50%; transform:translateX(-50%) rotate(-2deg); font-size:clamp(24px,4vw,52px); letter-spacing:3px; text-shadow:4px 4px 0 #b90e55, 8px 8px 0 #081f43; white-space:nowrap; }
+    .bars { position:absolute; left:5%; right:5%; top:94px; display:flex; align-items:center; gap:20px; }
+    .player { flex:1; }
+    .player.right { text-align:right; }
+    .name { margin:0 8px 5px; font-size:18px; letter-spacing:2px; }
+    .health { height:28px; border:4px solid #effaff; background:#4b0c28; transform:skewX(-12deg); box-shadow:6px 6px 0 rgba(0,0,0,.45); overflow:hidden; }
+    .right .health { transform:skewX(12deg); }
+    .fill { height:100%; width:100%; background:linear-gradient(90deg,#ffb52e,#ffdf45 70%,#fff4a5); transition:width .12s; }
+    .right .fill { margin-left:auto; background:linear-gradient(90deg,#fff4a5,#6ff4ff 30%,#15bde3); }
+    .meter { height:9px; margin-top:8px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.5); }
+    .meter > i { display:block; height:100%; width:0; background:var(--gold); box-shadow:0 0 12px var(--gold); }
+    .round { width:52px; height:52px; border:4px solid white; border-radius:50%; display:grid; place-items:center; font-size:27px; background:#15172c; box-shadow:5px 5px 0 #050611; }
+    #announcement { position:absolute; left:50%; top:38%; transform:translate(-50%, -50%) skewX(-7deg); font-size:clamp(54px,10vw,120px); text-align:center; letter-spacing:8px; text-shadow:7px 7px 0 #111; opacity:0; }
+    #announcement.show { animation:slam .9s ease both; }
+    @keyframes slam { 0%{opacity:0;transform:translate(-50%,-50%) scale(2) skewX(-7deg)} 15%{opacity:1} 75%{opacity:1} 100%{opacity:0;transform:translate(-50%,-50%) scale(.85) skewX(-7deg)} }
+    .controls { position:absolute; bottom:16px; left:20px; right:20px; display:flex; justify-content:space-between; font-family:'Courier New',monospace; font-weight:bold; font-size:13px; color:#dfe9ff; text-shadow:2px 2px #000; }
+    .controls b { color:#fff; }
+    #start { position:fixed; inset:0; display:grid; place-items:center; background:rgba(3,5,17,.78); z-index:10; }
+    .panel { width:min(680px,88vw); text-align:center; border:5px solid white; background:linear-gradient(135deg,#171a36,#090b18); padding:28px; box-shadow:12px 12px 0 #e52a75, -12px -12px 0 #22aeca; transform:rotate(-1deg); }
+    .panel h1 { margin:0; font-size:clamp(42px,8vw,82px); line-height:.9; text-shadow:5px 5px #e52a75; }
+    .panel p { font-family:'Courier New',monospace; font-weight:bold; }
+    button { pointer-events:auto; border:3px solid white; background:#ff3b81; color:white; font-family:Impact,'Arial Black',sans-serif; font-size:24px; letter-spacing:2px; padding:12px 28px; cursor:pointer; box-shadow:7px 7px 0 #0bc3e8; }
+    button:hover { transform:translate(-2px,-2px); box-shadow:9px 9px 0 #0bc3e8; }
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="title">NEON CLASH</div>
+  <div class="bars">
+    <div class="player"><div class="name">P1 // RAZE</div><div class="health"><div class="fill" id="hp1"></div></div><div class="meter"><i id="meter1"></i></div></div>
+    <div class="round" id="timer">60</div>
+    <div class="player right"><div class="name">KIRA // P2</div><div class="health"><div class="fill" id="hp2"></div></div><div class="meter"><i id="meter2"></i></div></div>
+  </div>
+  <div id="announcement">ROUND 1</div>
+  <div class="controls"><span><b>P1</b> A/D move · W jump · F punch · G kick · Q/R/E specials</span><span><b>P2</b> ←/→ · ↑ · J punch · K kick · U/I/O specials</span></div>
+</div>
+<div id="start"><div class="panel"><h1>NEON<br>CLASH</h1><p>Three specials. One street. No mercy.</p><button id="startBtn">START DUEL</button></div></div>
+<script>
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+let W,H,ground;
+function resize(){ W=canvas.width=innerWidth*devicePixelRatio; H=canvas.height=innerHeight*devicePixelRatio; canvas.style.width=innerWidth+'px'; canvas.style.height=innerHeight+'px'; ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); W=innerWidth;H=innerHeight;ground=H*.78; }
+addEventListener('resize',resize); resize();
+const keys={}, pressed=new Set();
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(!e.repeat)pressed.add(e.key.toLowerCase());if(['arrowleft','arrowright','arrowup',' '].includes(e.key.toLowerCase()))e.preventDefault();});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let fighters=[], particles=[], projectiles=[], started=false, round=1, timeLeft=60, lastTick=0, paused=false;
+const colors=[['#ff4f97','#ffbf3f'],['#39dcf5','#6170ff']];
+class Fighter{
+ constructor(x,dir,i){this.x=x;this.y=ground;this.vx=0;this.vy=0;this.dir=dir;this.i=i;this.hp=100;this.meter=40;this.onGround=true;this.attack=null;this.attackT=0;this.hurt=0;this.hitDone=false;this.specialFlash=0;}
+ update(dt,enemy){
+  if(this.hurt>0)this.hurt-=dt;
+  if(this.specialFlash>0)this.specialFlash-=dt;
+  let left=this.i?keys['arrowleft']:keys['a'], right=this.i?keys['arrowright']:keys['d'];
+  let jump=this.i?pressed.has('arrowup'):pressed.has('w');
+  if(!this.attack&&this.hurt<=0){ if(left){this.vx=-310;this.dir=-1} else if(right){this.vx=310;this.dir=1} else this.vx*=Math.pow(.001,dt); if(jump&&this.onGround){this.vy=-650;this.onGround=false} }
+  this.vy+=1450*dt;this.x+=this.vx*dt;this.y+=this.vy*dt;
+  if(this.y>=ground){this.y=ground;this.vy=0;this.onGround=true}
+  this.x=Math.max(55,Math.min(W-55,this.x));
+  if(!this.attack&&this.hurt<=0){
+   let punch=this.i?pressed.has('j'):pressed.has('f'), kick=this.i?pressed.has('k'):pressed.has('g');
+   if(punch)this.beginAttack('punch',.25,44,12,26);
+   if(kick)this.beginAttack('kick',.32,62,16,32);
+   if(this.i){if(pressed.has('u'))this.special('dash',25);if(pressed.has('i'))this.special('blast',30);if(pressed.has('o'))this.special('upper',35)}
+   else{if(pressed.has('q'))this.special('dash',25);if(pressed.has('r'))this.special('blast',30);if(pressed.has('e'))this.special('upper',35)}
+  }
+  if(this.attack){this.attackT-=dt;if(this.attackT<=0){this.attack=null;this.hitDone=false}}
+  this.dir=(enemy.x<this.x)?-1:1;
+ }
+ beginAttack(name,range,reach,dmg,knock){this.attack=name;this.attackT=range;this.hitDone=false;this.attackData={reach,dmg,knock};}
+ special(type,cost){if(this.meter<cost)return;this.meter-=cost;this.specialFlash=.28;if(type==='dash'){this.beginAttack('dash',.32,58,14,360);this.vx=this.dir*780}if(type==='blast'){this.beginAttack('blast',.38,0,18,250);projectiles.push({x:this.x+this.dir*45,y:this.y-95,vx:this.dir*620,life:1.2,owner:this.i,damage:18})}if(type==='upper'){this.beginAttack('upper',.45,62,24,520);this.vy=-420}}
+ draw(){
+  const c=colors[this.i],s=this.dir;
+  ctx.save();ctx.translate(this.x,this.y);ctx.scale(s,1);
+  ctx.globalAlpha=this.hurt>0?.55:1;
+  // shadow
+  ctx.fillStyle='rgba(0,0,0,.38)';ctx.beginPath();ctx.ellipse(0,8,58,11,0,0,Math.PI*2);ctx.fill();
+  // legs
+  ctx.fillStyle=c[1];ctx.beginPath();ctx.moveTo(-28,-92);ctx.lineTo(-10,-92);ctx.lineTo(-5,-28);ctx.lineTo(-25,-28);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(10,-92);ctx.lineTo(30,-92);ctx.lineTo(36,-28);ctx.lineTo(14,-28);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#090b20';ctx.fillRect(-38,-22,34,10);ctx.fillRect(14,-22,38,10);
+  // torso
+  ctx.fillStyle=c[0];ctx.beginPath();ctx.moveTo(-38,-150);ctx.quadraticCurveTo(-25,-175,0,-174);ctx.quadraticCurveTo(28,-171,38,-150);ctx.lineTo(28,-88);ctx.lineTo(-32,-88);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#f1f5ff';ctx.beginPath();ctx.moveTo(-8,-160);ctx.lineTo(10,-160);ctx.lineTo(24,-125);ctx.lineTo(5,-113);ctx.lineTo(-12,-132);ctx.closePath();ctx.fill();
+  // head
+  ctx.fillStyle='#b47a67';ctx.beginPath();ctx.arc(0,-188,26,0,Math.PI*2);ctx.fill();ctx.fillStyle=this.i?'#15153a':'#35144f';ctx.beginPath();ctx.moveTo(-27,-194);ctx.quadraticCurveTo(-18,-225,10,-216);ctx.lineTo(28,-196);ctx.lineTo(18,-205);ctx.lineTo(-18,-199);ctx.closePath();ctx.fill();
+  // arms / attacks
+  let arm=-12;if(this.attack==='punch'||this.attack==='dash')arm=66;if(this.attack==='kick')arm=32;
+  ctx.strokeStyle=c[0];ctx.lineWidth=19;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(24,-145);ctx.lineTo(arm,-125);ctx.stroke();ctx.fillStyle='#f0b18d';ctx.beginPath();ctx.arc(arm,-125,10,0,Math.PI*2);ctx.fill();
+  if(this.attack==='upper'){ctx.strokeStyle=c[1];ctx.lineWidth=23;ctx.beginPath();ctx.moveTo(-25,-145);ctx.quadraticCurveTo(5,-195,50,-210);ctx.stroke()}
+  if(this.attack==='kick'){ctx.strokeStyle=c[1];ctx.lineWidth=22;ctx.beginPath();ctx.moveTo(20,-90);ctx.lineTo(80,-55);ctx.stroke()}
+  if(this.specialFlash>0){ctx.globalAlpha=.45;ctx.fillStyle=c[1];ctx.beginPath();ctx.arc(0,-125,82,0,Math.PI*2);ctx.fill()}
+  ctx.restore();
+ }
+}
+function reset(){fighters=[new Fighter(W*.28,1,0),new Fighter(W*.72,-1,1)];particles=[];projectiles=[];paused=false;timeLeft=60;lastTick=performance.now();}
+function spawnParticles(x,y,c,n=12){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-1)*300,vy:(Math.random()-1)*380,life:.35+Math.random()*0.35,c,size:3+Math.random()*7})}
+function hit(attacker,defender,reach,dmg,knock){if(attacker.hitDone)return;let dist=Math.abs(attacker.x-defender.x);let dy=Math.abs(attacker.y-defender.y);if(dist<reach&&dy<130){defender.hp=Math.max(0,defender.hp-dmg);defender.hurt=.18;defender.vx=attacker.dir*knock;defender.vy=attacker.attack==='upper'?-300:0;attacker.meter=Math.min(100,attacker.meter+12);defender.meter=Math.min(100,defender.meter+5);attacker.hitDone=true;spawnParticles(defender.x,defender.y-120,'#fff7a7',15);shake=8;if(defender.hp<=0)endRound(attacker.i)}}
+let shake=0;
+function endRound(winner){paused=true;setTimeout(()=>{if(fighters[winner].hp>0)showAnnouncement(fighters[winner].i?'KIRA WINS':'RAZE WINS');},100);setTimeout(()=>{round++;reset();showAnnouncement('ROUND '+round)},2200)}
+function showAnnouncement(text){let el=document.getElementById('announcement');el.textContent=text;el.className='';void el.offsetWidth;el.className='show'}
+function drawBg(){
+ let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#181744');sky.addColorStop(.55,'#c43c73');sky.addColorStop(.56,'#f58b67');sky.addColorStop(1,'#151525');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // sun
+ ctx.fillStyle='#ffd66b';ctx.globalAlpha=.85;ctx.beginPath();ctx.arc(W*.5,H*.38,Math.min(W,H)*.09,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+ // skyline
+ ctx.fillStyle='#12142f';for(let i=0;i<30;i++){let bw=35+(i*37%55),bh=70+(i*67%170),x=i*bw-20;ctx.fillRect(x,ground-bh,bw,bh)}
+ ctx.fillStyle='#090a20';ctx.beginPath();ctx.moveTo(0,ground);ctx.lineTo(W,ground);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fill();
+ // street lights and signs
+ ctx.strokeStyle='#2a3064';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(W*.14,ground);ctx.lineTo(W*.14,H*.38);ctx.quadraticCurveTo(W*.14,H*.31,W*.2,H*.31);ctx.stroke();ctx.beginPath();ctx.moveTo(W*.86,ground);ctx.lineTo(W*.86,H*.38);ctx.quadraticCurveTo(W*.86,H*.31,W*.8,H*.31);ctx.stroke();
+ ctx.fillStyle='#ffb52e';ctx.fillRect(W*.12,H*.29,18,12);ctx.fillRect(W*.84,H*.29,18,12);
+ ctx.fillStyle='rgba(255,255,255,.08)';for(let i=0;i<8;i++)ctx.fillRect(i*W/7,ground+45+(i%3)*18,W/9,5);
+}
+function update(dt){if(!started||paused)return;for(let f of fighters)f.update(dt,fighters[1-f.i]);
+ let a=fighters[0],b=fighters[1];
+ for(let f of fighters){if(f.attack&&f.attackData&&!f.hitDone)hit(f,fighters[1-f.i],f.attackData.reach,f.attackData.dmg,f.attackData.knock)}
+ for(let p of projectiles){p.x+=p.vx*dt;p.life-=dt;let target=fighters[p.owner?0:1];if(Math.abs(p.x-target.x)<45&&Math.abs(p.y-(target.y-95))<65&&!p.done){target.hp=Math.max(0,target.hp-p.damage);target.hurt=.22;target.vx=(p.owner?-1:1)*180;target.meter=Math.min(100,target.meter+5);p.done=true;spawnParticles(p.x,p.y,'#57efff',14);if(target.hp<=0)endRound(p.owner)}}
+ projectiles=projectiles.filter(p=>p.life>0&&!p.done);
+ for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=500*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);
+ let now=performance.now();if(now-lastTick>1000){lastTick=now;timeLeft--;if(timeLeft<=0){paused=true;let winner=a.hp>=b.hp?0:1;endRound(winner)}}
+ pressed.clear();}
+function draw(){drawBg();ctx.save();if(shake>0){ctx.translate((Math.random()-1)*shake,(Math.random()-1)*shake);shake*=.8;if(shake<.5)shake=0}
+ for(let f of fighters)f.draw();
+ ctx.globalCompositeOperation='lighter';for(let p of projectiles){ctx.fillStyle='#55efff';ctx.shadowBlur=20;ctx.shadowColor='#55efff';ctx.beginPath();ctx.ellipse(p.x,p.y,34,10,0,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0}ctx.globalCompositeOperation='source-over';
+ for(let p of particles){ctx.globalAlpha=Math.max(0,p.life*2);ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.size,p.size)}ctx.globalAlpha=1;ctx.restore();
+ document.getElementById('hp1').style.width=fighters[0]?.hp+'%';document.getElementById('hp2').style.width=fighters[1]?.hp+'%';document.getElementById('meter1').style.width=fighters[0]?.meter+'%';document.getElementById('meter2').style.width=fighters[1]?.meter+'%';document.getElementById('timer').textContent=Math.max(0,timeLeft);
+}
+let last=performance.now();function loop(now){let dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}reset();showAnnouncement('ROUND 1');requestAnimationFrame(loop);
+document.getElementById('startBtn').onclick=()=>{document.getElementById('start').style.display='none';started=true;reset();showAnnouncement('ROUND 1');};
+</script>
+</body>
+</html>
