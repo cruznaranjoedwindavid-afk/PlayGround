@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#101510">
+  <link rel="icon" href="data:,">
+  <title>Baja 1000 — Desert Run</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="game" aria-label="Baja 1000 off-road racing game">
+    <canvas id="scene" aria-label="3D desert racing scene"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <section class="hud" id="hud" aria-label="Race telemetry" hidden>
+      <div class="hud-top">
+        <div class="brand-mark"><span class="brand-slash">//</span> BAJA <small>1000</small></div>
+        <div class="telemetry">
+          <div class="telemetry-cell"><span class="eyebrow">POSITION</span><strong id="position">01<span> / 05</span></strong></div>
+          <div class="telemetry-cell timer-cell"><span class="eyebrow">ELAPSED</span><strong id="timer">00:00.0</strong></div>
+          <div class="telemetry-cell distance-cell"><span class="eyebrow">DISTANCE</span><strong id="distance">0.0 <i>KM</i></strong></div>
+        </div>
+        <button class="icon-button pause-button" id="pauseButton" aria-label="Pause race">Ⅱ</button>
+      </div>
+      <div class="speed-cluster">
+        <div class="speed-reading"><strong id="speed">000</strong><span>KM/H</span></div>
+        <div class="rpm-wrap"><div class="rpm-label"><span>RPM</span><strong id="rpmValue">1.2</strong></div><div class="rpm-track"><span id="rpmBar"></span></div></div>
+        <div class="gear"><span>GEAR</span><strong id="gear">1</strong></div>
+      </div>
+      <div class="race-toast" id="raceToast">GREEN LIGHT — GO!</div>
+    </section>
+
+    <section class="touch-controls" id="touchControls" aria-label="Touch driving controls" hidden>
+      <div class="steering-controls">
+        <button class="control-button steer" data-control="left" aria-label="Steer left"><span>‹</span></button>
+        <button class="control-button steer" data-control="right" aria-label="Steer right"><span>›</span></button>
+        <div class="control-caption">STEER</div>
+      </div>
+      <div class="utility-controls">
+        <button class="control-button utility" data-action="camera" aria-label="Switch camera"><span class="camera-icon">◉</span><small>CAM</small></button>
+        <button class="control-button utility" data-action="4wd" id="fourWdButton" aria-label="Toggle four wheel drive"><span class="fourwd-icon">4×4</span><small>4WD</small></button>
+        <button class="control-button utility handbrake" data-control="handbrake" aria-label="Handbrake"><span>HB</span><small>HANDBRAKE</small></button>
+      </div>
+      <div class="pedal-controls">
+        <button class="control-button pedal brake" data-control="brake" aria-label="Brake"><span>■</span><small>BRAKE</small></button>
+        <button class="control-button pedal accelerate" data-control="accelerate" aria-label="Accelerate"><span>▲</span><small>THROTTLE</small></button>
+      </div>
+    </section>
+
+    <section class="menu-screen" id="menuScreen">
+      <div class="menu-topline"><span>OFF-ROAD RACING SIMULATOR</span><span class="topline-right"><i></i> SONORA, MEXICO&nbsp; · &nbsp;32° 17' N</span></div>
+      <div class="menu-content">
+        <div class="edition">THE DESERT DOESN'T WAIT</div>
+        <h1>BAJA <span>1000</span></h1>
+        <p class="menu-subtitle">DESERT RUN <b>—</b> SOLO TIME TRIAL</p>
+        <div class="menu-rule"></div>
+        <p class="menu-copy">One machine. A thousand kilometers of dust.<br>Find your line and don't lift.</p>
+        <div class="menu-actions">
+          <button class="primary-button" id="startButton"><span>START RACE</span><b>↗</b></button>
+          <button class="secondary-button" id="fullscreenButton"><span class="expand-icon">⛶</span> FULLSCREEN</button>
+        </div>
+        <div class="desktop-hint">W / ↑ ACCELERATE <i>·</i> A D / ← → STEER <i>·</i> SPACE HANDBRAKE</div>
+      </div>
+      <div class="menu-bottom"><span>CLASS 1 UNLIMITED</span><span>01 / 01 <i>STAGE</i></span><span>EST. 1967</span></div>
+    </section>
+
+    <section class="pause-screen" id="pauseScreen" hidden>
+      <div class="pause-card"><span class="edition">TAKE A BREATHER</span><h2>RACE <em>PAUSED</em></h2><button class="primary-button" id="resumeButton"><span>BACK TO RACE</span><b>↗</b></button><button class="text-button" id="restartButton">RESTART STAGE</button></div>
+    </section>
+
+    <section class="finish-screen" id="finishScreen" hidden>
+      <div class="finish-card"><span class="edition">STAGE COMPLETE</span><h2>YOU MADE<br><em>THE CUT.</em></h2><p id="finishStats">TIME 00:00.0 · 1ST PLACE</p><button class="primary-button" id="againButton"><span>RACE AGAIN</span><b>↗</b></button></div>
+    </section>
+
+    <section class="rotate-screen" id="rotateScreen" aria-live="polite">
+      <div class="rotate-card"><div class="rotate-symbol"><span>▰</span><i>↻</i></div><strong>PLEASE ROTATE YOUR DEVICE<br>TO LANDSCAPE MODE</strong><small>THIS RACE IS BUILT FOR THE HORIZON</small></div>
+    </section>
+    <div class="notice" id="notice" role="status" aria-live="polite"></div>
+  </main>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
